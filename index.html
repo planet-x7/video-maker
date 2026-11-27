@@ -17,8 +17,9 @@ h1{text-align:center;font-size:30px;margin:16px 0 20px}
 .blk{padding:18px 20px}
 #ttlbox .blk{padding-top:4px;padding-bottom:0}
 #post .blk{padding-top:6px}
-.trow{display:flex;align-items:flex-end;gap:6px}
-.trow .ta{flex:1;margin:0}
+.trow{display:flex;align-items:flex-end;gap:6px;border-bottom:1px solid #e3e3e8}
+.trow:focus-within{border-bottom-color:#111}
+.trow .ta{flex:1;margin:0;border-bottom:0}
 .trow .sub{padding:10px 0 8px 8px;flex:none}
 .blk h2{display:flex;flex-wrap:wrap;align-items:center;margin:0 0 8px;min-height:34px;font-size:12px;font-weight:600;letter-spacing:.1em;color:#8e8e93}
 .blk h2 .ttl{flex:none;min-width:6em}
@@ -43,7 +44,8 @@ h1{text-align:center;font-size:30px;margin:16px 0 20px}
 .pr input:focus{border-bottom-color:#111}
 .pr input::placeholder{color:#b0b0b8}
 .pr .ar{color:#c4c4c9;font-size:16px}
-.rpadd{display:block;width:100%;border:0;background:none;color:#8e8e93;font-family:inherit;font-size:14px;padding:10px 0 2px;text-align:center}
+.pr .pl{flex:none;border:0;background:none;color:#8e8e93;font-family:inherit;font-size:20px;line-height:1;padding:4px 6px}
+.pr:not(:last-child) .pl{visibility:hidden}
 .pv{display:none;flex:none;width:56px;height:56px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid #ececf0;margin:6px 0 0 12px}
 .thumbs{display:flex;gap:8px;overflow-x:auto;margin:12px 0 4px}
 .th{flex:none;width:56px;text-align:center;font-size:11px;color:#8e8e93}
@@ -51,6 +53,7 @@ h1{text-align:center;font-size:30px;margin:16px 0 20px}
 .th button{display:block;width:100%;border:0;background:none;font-size:12px;color:#8e8e93;margin-top:2px;padding:2px 0}
 .mini{display:flex}
 .mini .sub.on,.chips .sub.on{color:#111;font-weight:600;text-decoration:underline}
+.mini .sub.sel{color:#111}
 .chips{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 0}
 .chips .sub{padding:6px 10px 6px 0}
 .cut{display:none;margin:0 0 6px}
@@ -203,19 +206,19 @@ function mkSl(ta){
 function mkRp(s){
   const rp=document.createElement("div");rp.className="rp hide";
   const rows=document.createElement("div");
-  const add=document.createElement("button");add.type="button";add.className="rpadd";add.textContent="＋ 追加";
   s.addRow=(k,y)=>{
     const r=document.createElement("div");r.className="pr";
     const a=document.createElement("input");a.placeholder="漢字";a.value=k||"";
     const ar=document.createElement("span");ar.className="ar";ar.textContent="→";
     const b=document.createElement("input");b.placeholder="読み";b.value=y||"";
-    r.append(a,ar,b);rows.appendChild(r);
+    const pl=document.createElement("button");pl.type="button";pl.className="pl";pl.textContent="＋";
+    pl.onclick=()=>{s.addRow();const f=rows.lastChild.querySelector("input");f&&f.focus()};
+    r.append(a,ar,b,pl);rows.appendChild(r);
   };
-  add.onclick=()=>{s.addRow();const l=rows.lastChild.querySelector("input");l&&l.focus()};
   s.getPairs=()=>[...rows.children].map(r=>{const i=r.querySelectorAll("input");return [i[0].value.trim(),i[1].value.trim()]});
   s.setPairs=p=>{rows.innerHTML="";(p||[]).forEach(x=>s.addRow(x[0],x[1]))};
   s.rows=rows;
-  rp.append(rows,add);
+  rp.append(rows);
   s.rp=rp;
   return rp;
 }
@@ -268,7 +271,7 @@ function mkMini(s){
   };
   b2.onclick=()=>inp.click();
   inp.onchange=()=>s.setAudio(inp.files[0]||null);
-  s.setAudio=f=>{s.file=f;b2.textContent=f?"音声 ✓":"音声";b2.classList.toggle("on",!!f);if(!f)inp.value="";save()};
+  s.setAudio=f=>{s.file=f;b2.classList.toggle("sel",!!f);if(!f)inp.value="";save()};
   s.reveal=()=>{if(s.getPairs().some(p=>p[0]||p[1]))set1(true)};
   s.hideAll=()=>{set1(false);s.setAudio(null)};
   s.hideAll();
