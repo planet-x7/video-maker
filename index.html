@@ -22,7 +22,6 @@ h1{text-align:center;font-size:30px;margin:16px 0 20px}
 .trow .sub{padding:10px 0 8px 8px;flex:none}
 .blk h2{display:flex;flex-wrap:wrap;align-items:center;margin:0 0 8px;min-height:34px;font-size:12px;font-weight:600;letter-spacing:.1em;color:#8e8e93}
 .blk h2 .ttl{flex:none;min-width:6em}
-.blk h2 .sl{margin-left:auto;font-size:17px;padding:4px 8px;line-height:1}
 .hb{display:flex}
 .sub{border:0;background:none;color:#8e8e93;padding:6px 8px;font-size:13px;font-family:inherit}
 .sub.mo{font-size:20px;line-height:1;padding:4px 10px}
@@ -38,6 +37,13 @@ h1{text-align:center;font-size:30px;margin:16px 0 20px}
 .ta{display:block;width:100%;border:0;border-bottom:1px solid #e3e3e8;border-radius:0;background:transparent;color:#111;padding:10px 0 8px;font-size:17px;line-height:1.4;margin:0 0 6px;font-family:inherit;resize:none;outline:0}
 .ta:focus{border-bottom-color:#111}
 .ta::placeholder{color:#b0b0b8}
+.rp{margin:2px 0 4px}
+.pr{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.pr input{flex:1;min-width:0;border:0;border-bottom:1px solid #e3e3e8;border-radius:0;background:transparent;color:#111;padding:8px 0;font-size:16px;font-family:inherit;outline:0}
+.pr input:focus{border-bottom-color:#111}
+.pr input::placeholder{color:#b0b0b8}
+.pr .ar{color:#c4c4c9;font-size:16px}
+.rpadd{display:block;width:100%;border:0;background:none;color:#8e8e93;font-family:inherit;font-size:14px;padding:10px 0 2px;text-align:center}
 .pv{display:none;flex:none;width:56px;height:56px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid #ececf0;margin:6px 0 0 12px}
 .thumbs{display:flex;gap:8px;overflow-x:auto;margin:12px 0 4px}
 .th{flex:none;width:56px;text-align:center;font-size:11px;color:#8e8e93}
@@ -167,19 +173,18 @@ function drawFrame(img,text){
 }
 
 function fileBtn(multi,onpick){
-  const label="画像";
   const wrap=document.createElement("div");wrap.className="fb";
-  const b=document.createElement("button");b.type="button";b.className="btn";b.textContent=label;
+  const b=document.createElement("button");b.type="button";b.className="btn";b.textContent="画像";
   const inp=document.createElement("input");inp.type="file";inp.accept="image/*";inp.style.display="none";
   if(multi)inp.multiple=true;
   b.onclick=()=>inp.click();
   inp.onchange=()=>{
     const fl=[...inp.files];
-    wrap.set(fl.length?label+" ✓":label);
+    wrap.set(fl.length>0);
     onpick(fl);
   };
-  wrap.set=t=>{b.textContent=t;b.classList.toggle("sel",t!==label)};
-  wrap.reset=()=>{wrap.set(label);inp.value=""};
+  wrap.set=on=>b.classList.toggle("sel",!!on);
+  wrap.reset=()=>{wrap.set(false);inp.value=""};
   wrap.append(b,inp);return wrap;
 }
 function insSlash(t){
@@ -194,6 +199,25 @@ function mkSl(ta){
   b.onmousedown=e=>e.preventDefault();
   b.onclick=()=>insSlash(ta);
   return b;
+}
+function mkRp(s){
+  const rp=document.createElement("div");rp.className="rp hide";
+  const rows=document.createElement("div");
+  const add=document.createElement("button");add.type="button";add.className="rpadd";add.textContent="＋ 追加";
+  s.addRow=(k,y)=>{
+    const r=document.createElement("div");r.className="pr";
+    const a=document.createElement("input");a.placeholder="漢字";a.value=k||"";
+    const ar=document.createElement("span");ar.className="ar";ar.textContent="→";
+    const b=document.createElement("input");b.placeholder="読み";b.value=y||"";
+    r.append(a,ar,b);rows.appendChild(r);
+  };
+  add.onclick=()=>{s.addRow();const l=rows.lastChild.querySelector("input");l&&l.focus()};
+  s.getPairs=()=>[...rows.children].map(r=>{const i=r.querySelectorAll("input");return [i[0].value.trim(),i[1].value.trim()]});
+  s.setPairs=p=>{rows.innerHTML="";(p||[]).forEach(x=>s.addRow(x[0],x[1]))};
+  s.rows=rows;
+  rp.append(rows,add);
+  s.rp=rp;
+  return rp;
 }
 async function loadImg(f){
   const url=URL.createObjectURL(f),el=new Image();el.src=url;
@@ -225,8 +249,8 @@ async function idbGet(k){const db=await dbp;return new Promise((res,rej)=>{const
 async function idbSet(k,v){const db=await dbp;return new Promise((res,rej)=>{const t=db.transaction("kv","readwrite");t.objectStore("kv").put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
 async function doSave(){
   try{await idbSet("state",{v:2,title:titleTa.value,spd:$("spd").value,gap:$("gap").value,sync:$("sync").value,tail:$("tail").value,
-    post:{ta:post.ta.value,rd:post.rd.value,imgs:post.imgs.map(o=>o.file),file:post.file},
-    sets:sets.map(s=>({ta:s.ta.value,rd:s.rd.value,img:s.imgFile,file:s.file}))})}catch(e){}
+    post:{ta:post.ta.value,pairs:post.getPairs(),imgs:post.imgs.map(o=>o.file),file:post.file},
+    sets:sets.map(s=>({ta:s.ta.value,pairs:s.getPairs(),img:s.imgFile,file:s.file}))})}catch(e){}
 }
 function grow(t){if(t.scrollHeight>0){t.style.height="auto";t.style.height=t.scrollHeight+"px"}}
 document.addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA")grow(e.target);save()});
@@ -236,12 +260,16 @@ function mkMini(s){
   const mkc=t=>{const b=document.createElement("button");b.type="button";b.className="sub";b.textContent=t;d.appendChild(b);return b};
   const b1=mkc("読み"),b2=mkc("音声");
   const inp=document.createElement("input");inp.type="file";inp.style.display="none";d.appendChild(inp);
-  const set1=v=>{s.rd.classList.toggle("hide",!v);b1.classList.toggle("on",v)};
-  b1.onclick=()=>{const v=s.rd.classList.contains("hide");set1(v);if(v){grow(s.rd);s.rd.focus()}};
+  const set1=v=>{s.rp.classList.toggle("hide",!v);b1.classList.toggle("on",v)};
+  b1.onclick=()=>{
+    const v=s.rp.classList.contains("hide");
+    set1(v);
+    if(v){if(!s.rows.children.length)s.addRow();const f=s.rows.querySelector("input");f&&f.focus()}
+  };
   b2.onclick=()=>inp.click();
   inp.onchange=()=>s.setAudio(inp.files[0]||null);
   s.setAudio=f=>{s.file=f;b2.textContent=f?"音声 ✓":"音声";b2.classList.toggle("on",!!f);if(!f)inp.value="";save()};
-  s.reveal=()=>{if(s.rd.value.trim())set1(true)};
+  s.reveal=()=>{if(s.getPairs().some(p=>p[0]||p[1]))set1(true)};
   s.hideAll=()=>{set1(false);s.setAudio(null)};
   s.hideAll();
   return d;
@@ -252,25 +280,27 @@ function addSet(){
   const h=document.createElement("h2");
   h.innerHTML='<span class="ttl"></span><button class="sub mo" type="button">⋯</button><span class="xt"><span class="hb"><button class="sub up" type="button">↑</button><button class="sub dn" type="button">↓</button><button class="sub del" type="button">削除</button></span></span>';
   const pv=document.createElement("img");pv.className="pv";
-  s.ta=mkTa("字幕");s.rd=mkTa("読み上げ修正");s.card=card;
+  s.ta=mkTa("字幕");s.card=card;
+  mkRp(s);
   const sr=document.createElement("div");sr.className="sr";sr.append(s.ta,pv);
   s.imgBtn=fileBtn(false,fl=>{if(fl[0])s.setImg(fl[0])});
   s.setImg=async f=>{
     const o=await loadImg(f);
     s.img=o.el;s.imgFile=f;pv.src=o.url;pv.style.display="block";
-    s.imgBtn.set("画像 ✓");save();
+    s.imgBtn.set(true);save();
   };
   s.clear=()=>{
     s.img=null;s.imgFile=null;pv.style.display="none";
-    s.ta.value="";s.rd.value="";s.imgBtn.reset();s.hideAll();save();
+    s.ta.value="";s.setPairs([]);s.imgBtn.reset();s.hideAll();save();
   };
   const mini=mkMini(s);
   const xt=h.querySelector(".xt");
   xt.insertBefore(mini,xt.firstChild);
-  h.insertBefore(s.imgBtn,h.querySelector(".mo"));
-  h.appendChild(mkSl(s.ta));
-  h.querySelector(".mo").onclick=()=>card.classList.toggle("o");
-  card.append(h,sr,s.rd);
+  const mo=h.querySelector(".mo");
+  h.insertBefore(s.imgBtn,mo);
+  h.insertBefore(mkSl(s.ta),mo);
+  mo.onclick=()=>card.classList.toggle("o");
+  card.append(h,sr,s.rp);
   h.querySelector(".up").onclick=()=>moveSet(s,-1);
   h.querySelector(".dn").onclick=()=>moveSet(s,1);
   h.querySelector(".del").onclick=()=>{
@@ -403,24 +433,26 @@ function buildPost(){
       th.appendChild(d);
     });
   };
-  s.ta=mkTa("字幕");s.rd=mkTa("読み上げ修正");s.card=card;
+  s.ta=mkTa("字幕");s.card=card;
+  mkRp(s);
   const cut=buildCut(s);
   s.imgBtn=fileBtn(true,fl=>{s.setImgs(fl);cut.load(fl.length===1?fl[0]:null)});
   s.setImgs=async fl=>{
     s.imgs=[];
     for(const f of fl){const o=await loadImg(f);o.file=f;o.el.__post=true;s.imgs.push(o)}
-    render();s.imgBtn.set(fl.length?"画像 ✓":"画像");save();
+    render();s.imgBtn.set(fl.length>0);save();
   };
   h.querySelector(".del").onclick=()=>{
-    s.imgs=[];s.ta.value="";s.rd.value="";render();s.imgBtn.reset();s.hideAll();cut.load(null);save();
+    s.imgs=[];s.ta.value="";s.setPairs([]);render();s.imgBtn.reset();s.hideAll();cut.load(null);save();
   };
   const mini=mkMini(s);
   const xt=h.querySelector(".xt");
   xt.insertBefore(mini,xt.firstChild);
-  h.insertBefore(s.imgBtn,h.querySelector(".mo"));
-  h.appendChild(mkSl(s.ta));
-  h.querySelector(".mo").onclick=()=>card.classList.toggle("o");
-  card.append(h,cut.panel,th,s.ta,s.rd);
+  const mo=h.querySelector(".mo");
+  h.insertBefore(s.imgBtn,mo);
+  h.insertBefore(mkSl(s.ta),mo);
+  mo.onclick=()=>card.classList.toggle("o");
+  card.append(h,cut.panel,th,s.ta,s.rp);
   $("post").appendChild(card);
 }
 buildPost();
@@ -501,6 +533,35 @@ function stretch(buf,rate,ac){
   for(let i=0;i<len;i++)o[i]=ws[i]>1e-3?y[i]/ws[i]:0;
   return out;
 }
+function mkSegs(s){
+  const n=s.lines.length;
+  const ws=s.lines.map(l=>Math.max(l.replace(/\//g,"").length,1));
+  const tot=ws.reduce((a,b)=>a+b,0);
+  const d=s.buf.getChannelData(0),sr=s.buf.sampleRate,hop=Math.max(1,Math.round(sr*0.01)),hs=hop/sr,m=Math.floor(d.length/hop);
+  const env=new Float32Array(m);let pk=0;
+  for(let i=0;i<m;i++){let q=0;for(let k=i*hop;k<(i+1)*hop;k++)q+=d[k]*d[k];env[i]=Math.sqrt(q/hop);if(env[i]>pk)pk=env[i]}
+  let a=0,b=m-1;
+  if(pk>0){while(a<m-1&&env[a]<pk*0.08)a++;while(b>a&&env[b]<pk*0.08)b--}
+  const ta=a*hs,tb=Math.min(s.dur,(b+1)*hs);
+  const cut=[0];let cum=0,prev=0;
+  for(let k=0;k<n-1;k++){
+    cum+=ws[k];
+    let tg=ta+(tb-ta)*cum/tot;
+    if(pk>0){
+      const lo=Math.max(prev+0.2,tg-0.4),hi=Math.min(tb-0.2,tg+0.4);
+      let bj=-1,bs=1e9;
+      for(let j=Math.max(0,Math.floor(lo/hs));j<=Math.floor(hi/hs)&&j<m;j++){
+        const sc=env[j]/pk+0.2*Math.abs(j*hs-tg);
+        if(sc<bs){bs=sc;bj=j}
+      }
+      if(bj>=0&&env[bj]/pk<0.12)tg=bj*hs;
+    }
+    tg=Math.max(tg,prev+0.15);
+    cut.push(tg);prev=tg;
+  }
+  cut.push(s.dur+10);
+  return s.lines.map((l,i)=>({i,text:l,t0:s.t0+cut[i],t1:s.t0+cut[i+1]}));
+}
 async function restore(){
   let d=null;
   try{d=await idbGet("state")}catch(e){}
@@ -508,12 +569,12 @@ async function restore(){
     titleTa.value=d.title||"";
     $("spd").value=d.spd||1;$("gap").value=d.gap||0.4;
     if(d.v>=2){if(d.sync!=null)$("sync").value=d.sync;if(d.tail!=null)$("tail").value=d.tail}
-    post.ta.value=d.post.ta||"";post.rd.value=d.post.rd||"";
+    post.ta.value=d.post.ta||"";post.setPairs(d.post.pairs);
     if(d.post.imgs&&d.post.imgs.length)await post.setImgs(d.post.imgs);
     if(d.post.file)post.setAudio(d.post.file);
     post.reveal();
     for(const x of (d.sets&&d.sets.length?d.sets:[{}])){
-      const s=addSet();s.ta.value=x.ta||"";s.rd.value=x.rd||"";
+      const s=addSet();s.ta.value=x.ta||"";s.setPairs(x.pairs);
       if(x.img)await s.setImg(x.img);
       if(x.file)s.setAudio(x.file);
       s.reveal();
@@ -567,7 +628,8 @@ $("go").onclick=async()=>{
     const SYNC=num("sync",0),TAIL=Math.max(0,num("tail",1.5));
     let acc=0;
     for(const s of all){
-      const text=(s.fixedText||(s.rd.value.trim()||s.lines.join(""))).replace(/[\/／]/g,"");
+      let text=(s.fixedText||s.lines.join("")).replace(/[\/／]/g,"");
+      if(!s.fixed)for(const [k,y] of s.getPairs())if(k&&y)text=text.split(k).join(y);
       const key=s.file?("f:"+s.file.name+s.file.size):(SPK+"|"+text);
       if(s.key!==key||!s.raw){
         let ab;
@@ -577,9 +639,7 @@ $("go").onclick=async()=>{
       }
       s.buf=stretch(s.raw,spd,ac);
       s.dur=s.buf.duration;s.t0=acc;acc+=s.dur+(s.gapAfter!==undefined?s.gapAfter:gap);
-      const tot=s.lines.reduce((a,l)=>a+Math.max(l.replace(/\//g,"").length,1),0);
-      let a2=0;
-      s.segs=s.lines.map((l,idx)=>{const w=Math.max(l.replace(/\//g,"").length,1);const o={i:idx,text:l,t0:s.t0+a2/tot*s.dur,t1:s.t0+(a2+w)/tot*s.dur};a2+=w;return o});
+      s.segs=mkSegs(s);
     }
     const lastS=all[all.length-1];const total=lastS.t0+lastS.dur;
     const frameAt=t=>{
@@ -599,8 +659,10 @@ $("go").onclick=async()=>{
     for(let i=0;i<nd.length;i++)nd[i]=(Math.random()*2-1)*0.001;
     const ns=ac.createBufferSource();ns.buffer=nb;ns.loop=true;ns.connect(dest);ns.start();
     drawFrame(...frameAt(0));
+    const started=new Promise(r=>{rec.onstart=r;setTimeout(r,1500)});
     rec.start(500);
-    const startAt=ac.currentTime+0.15;
+    await started;
+    const startAt=ac.currentTime+0.3;
     for(const s of all){
       const bs=ac.createBufferSource();bs.buffer=s.buf;bs.connect(dest);bs.start(startAt+s.t0);
     }
@@ -630,7 +692,7 @@ $("go").onclick=async()=>{
     };
     $("out").appendChild(b);
     st.textContent="完成!";
-    const vv=$("out").querySelector("video"),expect=total+TAIL+0.15;
+    const vv=$("out").querySelector("video"),expect=total+TAIL+0.3;
     vv.onloadedmetadata=()=>{if(isFinite(vv.duration))st.textContent="完成!(動画 "+vv.duration.toFixed(1)+"秒 / 予定 "+expect.toFixed(1)+"秒)"};
     const names=[...new Set(all.map(x=>x.spName).filter(Boolean))];
     $("credit").textContent=names.length?"クレジット: "+names.join(" / "):"";
