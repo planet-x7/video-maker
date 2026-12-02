@@ -536,30 +536,74 @@ function stretch(buf,rate,ac){
   for(let i=0;i<len;i++)o[i]=ws[i]>1e-3?y[i]/ws[i]:0;
   return out;
 }
+const SMALL=new Set([..."ゃゅょゎぁぃぅぇぉャュョヮァィゥェォ"]),PUNCT=new Set(["、","。","，","．"]);
+function mw(ch,wp){
+  if(PUNCT.has(ch))return wp?((ch==="。"||ch==="．")?3:2):0;
+  if(SMALL.has(ch))return 0;
+  if(/[ぁ-ゖァ-ヺー]/.test(ch))return 1;
+  if(/[一-龥々〆]/.test(ch))return 2;
+  if(/[0-9０-９]/.test(ch))return 2;
+  if(/[A-Za-zＡ-Ｚａ-ｚ]/.test(ch))return 1.2;
+  if(/\s/.test(ch))return 0;
+  return 0.5;
+}
 function mkSegs(s){
   const n=s.lines.length;
-  const ws=s.lines.map(l=>Math.max(l.replace(/\//g,"").length,1));
-  const tot=ws.reduce((a,b)=>a+b,0);
+  const sp=s.lines.map(l=>{
+    let t=l.replace(/\//g,"");
+    if(!s.fixed)for(const [k,y] of s.getPairs())if(k&&y)t=t.split(k).join(y);
+    return [...t];
+  });
   const d=s.buf.getChannelData(0),sr=s.buf.sampleRate,hop=Math.max(1,Math.round(sr*0.01)),hs=hop/sr,m=Math.floor(d.length/hop);
   const env=new Float32Array(m);let pk=0;
   for(let i=0;i<m;i++){let q=0;for(let k=i*hop;k<(i+1)*hop;k++)q+=d[k]*d[k];env[i]=Math.sqrt(q/hop);if(env[i]>pk)pk=env[i]}
   let a=0,b=m-1;
   if(pk>0){while(a<m-1&&env[a]<pk*0.08)a++;while(b>a&&env[b]<pk*0.08)b--}
   const ta=a*hs,tb=Math.min(s.dur,(b+1)*hs);
-  const cut=[0];let cum=0,prev=0;
-  for(let k=0;k<n-1;k++){
-    cum+=ws[k];
-    let tg=ta+(tb-ta)*cum/tot;
-    if(pk>0){
-      const lo=Math.max(prev+0.2,tg-0.4),hi=Math.min(tb-0.2,tg+0.4);
-      let bj=-1,bs=1e9;
-      for(let j=Math.max(0,Math.floor(lo/hs));j<=Math.floor(hi/hs)&&j<m;j++){
-        const sc=env[j]/pk+0.2*Math.abs(j*hs-tg);
-        if(sc<bs){bs=sc;bj=j}
-      }
-      if(bj>=0&&env[bj]/pk<0.12)tg=bj*hs;
+  const pauses=[];
+  if(pk>0){
+    let run=-1;const e=Math.min(m-1,Math.floor(tb/hs));
+    for(let j=Math.floor(ta/hs);j<=e+1;j++){
+      const q=j<=e&&env[j]<pk*0.06;
+      if(q&&run<0)run=j;
+      if(!q&&run>=0){if((j-run)*hs>=0.12)pauses.push({t0:run*hs,t1:j*hs});run=-1}
     }
-    tg=Math.max(tg,prev+0.15);
+  }
+  const P=[0],ends=[],cwEnds=[];
+  let sw=0,pc=0,cw=0;
+  sp.forEach(ln=>{
+    for(const ch of ln){
+      if(PUNCT.has(ch)){pc++;P.push(sw)}else sw+=mw(ch,false);
+      cw+=mw(ch,true);
+    }
+    ends.push({pos:sw,pc,endsP:ln.length>0&&PUNCT.has(ln[ln.length-1])});
+    cwEnds.push(cw);
+  });
+  P.push(sw);
+  const modeA=pc>0&&pauses.length===pc&&sw>0;
+  const cut=[0];let prev=0;
+  for(let k=0;k<n-1;k++){
+    let tg;
+    if(modeA){
+      const e=ends[k];
+      if(e.endsP){const p=pauses[e.pc-1];tg=(p.t0+p.t1)/2}
+      else{
+        const j=e.pc,st=j===0?ta:pauses[j-1].t1,en=j<pauses.length?pauses[j].t0:tb,den=P[j+1]-P[j];
+        tg=st+(den>0?(e.pos-P[j])/den:0.5)*(en-st);
+      }
+    }else{
+      tg=ta+(tb-ta)*(cw>0?cwEnds[k]/cw:(k+1)/n);
+      if(pk>0){
+        const lo=Math.max(prev+0.2,tg-0.4),hi=Math.min(tb-0.2,tg+0.4);
+        let bj=-1,bs=1e9;
+        for(let j=Math.max(0,Math.floor(lo/hs));j<=Math.floor(hi/hs)&&j<m;j++){
+          const sc=env[j]/pk+0.2*Math.abs(j*hs-tg);
+          if(sc<bs){bs=sc;bj=j}
+        }
+        if(bj>=0&&env[bj]/pk<0.12)tg=bj*hs;
+      }
+    }
+    tg=Math.max(tg,prev+0.12);
     cut.push(tg);prev=tg;
   }
   cut.push(s.dur+10);
