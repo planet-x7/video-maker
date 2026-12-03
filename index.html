@@ -107,6 +107,18 @@ h1{text-align:center;font-size:30px;margin:16px 0 20px}
 const W=1080,H=1920,BG="#EAFAFF";
 const CAP_C=366,FS=88,MAXW=11*FS+2,LH=FS*1.05,PW=Math.round(W*0.79),POST_TOP=637,COM_TOP=678,BOT=Math.round(H*0.9);
 const HALF=new Set(["、","。","「","」"]),CLOSE=new Set(["、","。","」"]),OPEN=new Set(["「"]);
+const SEG=(typeof Intl!=="undefined"&&Intl.Segmenter)?new Intl.Segmenter("ja",{granularity:"grapheme"}):null;
+function gs(t){
+  if(SEG)return [...SEG.segment(t)].map(x=>x.segment);
+  const a=[...t],o=[];
+  for(let i=0;i<a.length;i++){
+    let c=a[i];
+    while(i+1<a.length&&(/[\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]/u.test(a[i+1])||c.endsWith("\u200D")))c+=a[++i];
+    o.push(c);
+  }
+  return o;
+}
+function emo(c){const cp=c.codePointAt(0);return c.length>1||cp>=0x1F000||(cp>=0x2600&&cp<=0x27BF)}
 let FR=0;
 const cv=document.getElementById("cv"),ctx=cv.getContext("2d");
 const $=id=>document.getElementById(id);
@@ -117,12 +129,16 @@ const fx1b={fixed:true,lines:["ネットでは"],fixedText:"ネットでは",gap
 const fx2={fixed:true,lines:["などの反応があった"],fixedText:"などの反応があった"};
 
 function drawBase(){ctx.fillStyle=BG;ctx.fillRect(0,0,W,H)}
-function adv(ch){return HALF.has(ch)?FS*0.5:(ch.codePointAt(0)<256?ctx.measureText(ch).width:FS)}
+function adv(ch){
+  if(HALF.has(ch))return FS*0.5;
+  if(emo(ch))return ctx.measureText(ch).width||FS;
+  return ch.codePointAt(0)<256?ctx.measureText(ch).width:FS;
+}
 function lw(a){let w=0;for(const c of a)w+=adv(c);return w}
 function wrap(t,max){
   const lines=[];
   for(const part of t.split("/")){
-    const chars=[...part];
+    const chars=gs(part);
     if(lw(chars)<=max){lines.push(chars);continue}
     let best=-1,bw=1e9;
     for(let i=1;i<chars.length;i++){
@@ -161,7 +177,7 @@ function drawFrame(img,text){
     for(const c of ln){L.push([c,OPEN.has(c)?x-FS*0.5:x,y]);x+=adv(c)}
   });
   ctx.strokeStyle="#fff";ctx.lineJoin="round";ctx.lineWidth=FS*0.055;
-  for(const [c,x,y] of L)ctx.strokeText(c,x,y);
+  for(const [c,x,y] of L)if(!emo(c))ctx.strokeText(c,x,y);
   ctx.fillStyle="#000";
   for(const [c,x,y] of L)ctx.fillText(c,x,y);
   if(img){
@@ -536,74 +552,30 @@ function stretch(buf,rate,ac){
   for(let i=0;i<len;i++)o[i]=ws[i]>1e-3?y[i]/ws[i]:0;
   return out;
 }
-const SMALL=new Set([..."ゃゅょゎぁぃぅぇぉャュョヮァィゥェォ"]),PUNCT=new Set(["、","。","，","．"]);
-function mw(ch,wp){
-  if(PUNCT.has(ch))return wp?((ch==="。"||ch==="．")?3:2):0;
-  if(SMALL.has(ch))return 0;
-  if(/[ぁ-ゖァ-ヺー]/.test(ch))return 1;
-  if(/[一-龥々〆]/.test(ch))return 2;
-  if(/[0-9０-９]/.test(ch))return 2;
-  if(/[A-Za-zＡ-Ｚａ-ｚ]/.test(ch))return 1.2;
-  if(/\s/.test(ch))return 0;
-  return 0.5;
-}
 function mkSegs(s){
   const n=s.lines.length;
-  const sp=s.lines.map(l=>{
-    let t=l.replace(/\//g,"");
-    if(!s.fixed)for(const [k,y] of s.getPairs())if(k&&y)t=t.split(k).join(y);
-    return [...t];
-  });
+  const ws=s.lines.map(l=>Math.max(gs(l.replace(/\//g,"")).length,1));
+  const tot=ws.reduce((a,b)=>a+b,0);
   const d=s.buf.getChannelData(0),sr=s.buf.sampleRate,hop=Math.max(1,Math.round(sr*0.01)),hs=hop/sr,m=Math.floor(d.length/hop);
   const env=new Float32Array(m);let pk=0;
   for(let i=0;i<m;i++){let q=0;for(let k=i*hop;k<(i+1)*hop;k++)q+=d[k]*d[k];env[i]=Math.sqrt(q/hop);if(env[i]>pk)pk=env[i]}
   let a=0,b=m-1;
   if(pk>0){while(a<m-1&&env[a]<pk*0.08)a++;while(b>a&&env[b]<pk*0.08)b--}
   const ta=a*hs,tb=Math.min(s.dur,(b+1)*hs);
-  const pauses=[];
-  if(pk>0){
-    let run=-1;const e=Math.min(m-1,Math.floor(tb/hs));
-    for(let j=Math.floor(ta/hs);j<=e+1;j++){
-      const q=j<=e&&env[j]<pk*0.06;
-      if(q&&run<0)run=j;
-      if(!q&&run>=0){if((j-run)*hs>=0.12)pauses.push({t0:run*hs,t1:j*hs});run=-1}
-    }
-  }
-  const P=[0],ends=[],cwEnds=[];
-  let sw=0,pc=0,cw=0;
-  sp.forEach(ln=>{
-    for(const ch of ln){
-      if(PUNCT.has(ch)){pc++;P.push(sw)}else sw+=mw(ch,false);
-      cw+=mw(ch,true);
-    }
-    ends.push({pos:sw,pc,endsP:ln.length>0&&PUNCT.has(ln[ln.length-1])});
-    cwEnds.push(cw);
-  });
-  P.push(sw);
-  const modeA=pc>0&&pauses.length===pc&&sw>0;
-  const cut=[0];let prev=0;
+  const cut=[0];let cum=0,prev=0;
   for(let k=0;k<n-1;k++){
-    let tg;
-    if(modeA){
-      const e=ends[k];
-      if(e.endsP){const p=pauses[e.pc-1];tg=(p.t0+p.t1)/2}
-      else{
-        const j=e.pc,st=j===0?ta:pauses[j-1].t1,en=j<pauses.length?pauses[j].t0:tb,den=P[j+1]-P[j];
-        tg=st+(den>0?(e.pos-P[j])/den:0.5)*(en-st);
+    cum+=ws[k];
+    let tg=ta+(tb-ta)*cum/tot;
+    if(pk>0){
+      const lo=Math.max(prev+0.2,tg-0.4),hi=Math.min(tb-0.2,tg+0.4);
+      let bj=-1,bs=1e9;
+      for(let j=Math.max(0,Math.floor(lo/hs));j<=Math.floor(hi/hs)&&j<m;j++){
+        const sc=env[j]/pk+0.2*Math.abs(j*hs-tg);
+        if(sc<bs){bs=sc;bj=j}
       }
-    }else{
-      tg=ta+(tb-ta)*(cw>0?cwEnds[k]/cw:(k+1)/n);
-      if(pk>0){
-        const lo=Math.max(prev+0.2,tg-0.4),hi=Math.min(tb-0.2,tg+0.4);
-        let bj=-1,bs=1e9;
-        for(let j=Math.max(0,Math.floor(lo/hs));j<=Math.floor(hi/hs)&&j<m;j++){
-          const sc=env[j]/pk+0.2*Math.abs(j*hs-tg);
-          if(sc<bs){bs=sc;bj=j}
-        }
-        if(bj>=0&&env[bj]/pk<0.12)tg=bj*hs;
-      }
+      if(bj>=0&&env[bj]/pk<0.12)tg=bj*hs;
     }
-    tg=Math.max(tg,prev+0.12);
+    tg=Math.max(tg,prev+0.15);
     cut.push(tg);prev=tg;
   }
   cut.push(s.dur+10);
