@@ -552,9 +552,26 @@ function stretch(buf,rate,ac){
   for(let i=0;i<len;i++)o[i]=ws[i]>1e-3?y[i]/ws[i]:0;
   return out;
 }
+/* 測り用の声: 音が出ている部分の長さ(秒)を返す */
+function voicedLen(buf){
+  const d=buf.getChannelData(0),sr=buf.sampleRate,hop=Math.max(1,Math.round(sr*0.01)),m=Math.floor(d.length/hop);
+  if(m<2)return 0;
+  const env=new Float32Array(m);let pk=0;
+  for(let i=0;i<m;i++){let q=0;for(let k=i*hop;k<(i+1)*hop;k++)q+=d[k]*d[k];env[i]=Math.sqrt(q/hop);if(env[i]>pk)pk=env[i]}
+  if(!(pk>0))return 0;
+  let a=0,b=m-1;
+  while(a<m-1&&env[a]<pk*0.08)a++;
+  while(b>a&&env[b]<pk*0.08)b--;
+  return (b+1-a)*hop/sr;
+}
+function readText(t,s){
+  let x=t.replace(/[\/／]/g,"");
+  if(!s.fixed)for(const [k,y] of s.getPairs())if(k&&y)x=x.split(k).join(y);
+  return x;
+}
 function mkSegs(s){
   const n=s.lines.length;
-  const ws=s.lines.map(l=>Math.max(gs(l.replace(/\//g,"")).length,1));
+  const ws=(s.wts&&s.wts.length===n)?s.wts:s.lines.map(l=>Math.max(gs(l.replace(/\//g,"")).length,1));
   const tot=ws.reduce((a,b)=>a+b,0);
   const d=s.buf.getChannelData(0),sr=s.buf.sampleRate,hop=Math.max(1,Math.round(sr*0.01)),hs=hop/sr,m=Math.floor(d.length/hop);
   const env=new Float32Array(m);let pk=0;
@@ -655,6 +672,26 @@ $("go").onclick=async()=>{
         if(s.file){ab=await s.file.arrayBuffer()}
         else{st.textContent=lab(s)+"の音声を作成中…";const r=await synth(text,SPK);ab=r.ab;s.spName=r.name}
         s.raw=await new Promise((res,rej)=>ac.decodeAudioData(ab,res,rej));s.key=key;
+      }
+      /* 測り用の声: 字幕が2行以上で、自分の音声ファイルを使わない時だけ。失敗したら文字数の比に戻る */
+      s.wts=null;
+      if(!s.fixed&&!s.file&&s.lines.length>=2){
+        const mk=SPK+"|"+s.lines.map(l=>readText(l,s)).join("\n");
+        if(s.mkey===mk&&s.wtsSaved&&s.wtsSaved.length===s.lines.length){s.wts=s.wtsSaved}
+        else{
+          try{
+            const w=[];
+            for(let i=0;i<s.lines.length;i++){
+              st.textContent=lab(s)+"の字幕の長さを測り中… "+(i+1)+" / "+s.lines.length;
+              const r=await synth(readText(s.lines[i],s),SPK);
+              const b=await new Promise((res,rej)=>ac.decodeAudioData(r.ab.slice(0),res,rej));
+              const v=voicedLen(b);
+              if(!(v>0.05))throw new Error("測れませんでした");
+              w.push(v);
+            }
+            s.wts=w;s.wtsSaved=w;s.mkey=mk;
+          }catch(e){s.wts=null;s.wtsSaved=null;s.mkey=null}
+        }
       }
       s.buf=stretch(s.raw,spd,ac);
       s.dur=s.buf.duration;s.t0=acc;acc+=s.dur+(s.gapAfter!==undefined?s.gapAfter:gap);
