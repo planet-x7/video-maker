@@ -17,6 +17,7 @@ h1{text-align:center;font-size:30px;margin:16px 0 20px}
 .blk{padding:18px 20px}
 #ttlbox .blk{padding-top:4px;padding-bottom:0}
 #post .blk{padding-top:6px}
+.cprow{display:flex;justify-content:center;gap:22px;padding:6px 20px 0}
 .trow{display:flex;align-items:flex-end;gap:6px;border-bottom:1px solid #e3e3e8}
 .trow:focus-within{border-bottom-color:#111}
 .trow .ta{flex:1;margin:0;border-bottom:0}
@@ -92,6 +93,7 @@ h1{text-align:center;font-size:30px;margin:16px 0 20px}
 <div id="splash"><div class="lg"><b style="--i:0">M</b><b style="--i:1">a</b><b style="--i:2">r</b><b style="--i:3">s</b></div></div>
 <h1>Mars</h1>
 <div id="ttlbox"></div>
+<div class="cprow"><button class="sub" id="cpall" type="button">全コピー</button><button class="sub" id="psall" type="button">貼り付け</button></div>
 <div id="post"></div>
 <div id="sets"></div>
 <button class="add" id="add">＋ コメント2</button>
@@ -106,7 +108,7 @@ h1{text-align:center;font-size:30px;margin:16px 0 20px}
 <script>
 const W=1080,H=1920,BG="#EAFAFF";
 const CAP_C=366,FS=88,MAXW=11*FS+2,LH=FS*1.05,PW=Math.round(W*0.79),POST_TOP=637,COM_TOP=678,BOT=Math.round(H*0.9);
-const HALF=new Set(["、","。","「","」"]),CLOSE=new Set(["、","。","」"]),OPEN=new Set(["「"]);
+const HALF=new Set(["、","。","「","」","､","｡","｢","｣"]),CLOSE=new Set(["、","。","」","､","｡","｣"]),OPEN=new Set(["「","｢"]);
 const SEG=(typeof Intl!=="undefined"&&Intl.Segmenter)?new Intl.Segmenter("ja",{granularity:"grapheme"}):null;
 function gs(t){
   if(SEG)return [...SEG.segment(t)].map(x=>x.segment);
@@ -174,7 +176,7 @@ function drawFrame(img,text){
   lines.forEach((ln,i)=>{
     const y=CAP_C+(i-(lines.length-1)/2)*LH;
     let x=W/2-lw(ln)/2;
-    for(const c of ln){L.push([c,OPEN.has(c)?x-FS*0.5:x,y]);x+=adv(c)}
+    for(const c of ln){L.push([c,c==="「"?x-FS*0.5:x,y]);x+=adv(c)}
   });
   ctx.strokeStyle="#fff";ctx.lineJoin="round";ctx.lineWidth=FS*0.055;
   for(const [c,x,y] of L)if(!emo(c))ctx.strokeText(c,x,y);
@@ -499,6 +501,50 @@ function renum(){
   $("add").textContent="＋ コメント"+(sets.length+1);
 }
 $("add").onclick=()=>{addSet();save();sets[sets.length-1].card.scrollIntoView({behavior:"smooth"})};
+
+/* 全コピー / 貼り付け(ポスト本文とコメントの字幕をまとめて) */
+function allText(){
+  return ["ポスト本文\n"+post.ta.value.trim(),...sets.map((s,i)=>"コメント"+(i+1)+"\n"+s.ta.value.trim())].join("\n\n");
+}
+function flash(b,t){const o="__lab" in b?b.__lab:(b.__lab=b.textContent);b.textContent=t;setTimeout(()=>{b.textContent=o},1300)}
+$("cpall").onclick=async()=>{
+  const b=$("cpall"),t=allText();
+  let ok=false;
+  try{await navigator.clipboard.writeText(t);ok=true}
+  catch(e){
+    const x=document.createElement("textarea");x.value=t;x.style.cssText="position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(x);x.focus();x.select();
+    try{ok=document.execCommand("copy")}catch(_){}
+    x.remove();
+  }
+  flash(b,ok?"コピーしました":"コピーできません");
+};
+function parseAll(txt){
+  const out=[];let cur=null;
+  const nz=x=>parseInt(x.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)),10);
+  for(const ln of txt.replace(/\r/g,"").split("\n")){
+    const m=ln.match(/^\s*(ポスト本文|コメント\s*([0-9０-９]+))\s*$/);
+    if(m){cur={k:m[2]?nz(m[2]):0,lines:[]};out.push(cur)}
+    else if(cur)cur.lines.push(ln);
+  }
+  return out.map(o=>({k:o.k,t:o.lines.join("\n").trim()}));
+}
+$("psall").onclick=async()=>{
+  const b=$("psall");
+  let txt;
+  try{txt=await navigator.clipboard.readText()}catch(e){return flash(b,"貼り付けできません")}
+  const parts=parseAll(txt||"");
+  if(!parts.length)return flash(b,"見出しがありません");
+  for(const p of parts){
+    if(p.k===0){post.ta.value=p.t;grow(post.ta)}
+    else if(p.k>=1&&p.k<=50){
+      while(sets.length<p.k)addSet();
+      const s=sets[p.k-1];s.ta.value=p.t;grow(s.ta);
+    }
+  }
+  save();
+  flash(b,"貼り付けました");
+};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function synth(text,speaker){
   for(let n=0;n<6;n++){
